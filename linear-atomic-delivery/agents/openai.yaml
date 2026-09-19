@@ -1,0 +1,15 @@
+interface:
+  display_name: "Linear Atomic Delivery"
+  short_description: "Ship complete Linear slices with bounded CI"
+  default_prompt: "Use $linear-atomic-delivery to deliver this Linear-tracked task as one complete atomic slice with impact-aware local validation, a PR, bounded gh-fix-ci assessment, and handoff."
+
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "linear"
+      description: "Linear MCP server"
+      transport: "streamable_http"
+      url: "https://mcp.linear.app/mcp"
+
+policy:
+  allow_implicit_invocation: true

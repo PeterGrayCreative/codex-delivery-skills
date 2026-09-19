@@ -1,0 +1,4 @@
+interface:
+  display_name: "PR Green Loop"
+  short_description: "Clear in-scope PR feedback with CI loops"
+  default_prompt: "Use $gh-pr-green-loop to verify PR feedback is real and in scope, fix only actionable in-scope issues, validate locally before every push, and use GitHub CLI checks/watch commands until the PR is green."

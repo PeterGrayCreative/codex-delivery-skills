@@ -1,6 +1,6 @@
 ---
 name: linear-atomic-delivery
-description: Use this skill when a task involves a Linear ticket, ticket-scope enforcement, subtask-driven implementation, git worktrees, atomic commits, validation gates, pull requests, GitHub Actions CI inspection, or handoff documentation. This skill applies to feature work, bug fixes, refactors, and scoped engineering tasks that should be delivered in small, reviewable, reversible slices without expanding beyond the ticket's Gherkin, acceptance criteria, or written requirements. Do not use this skill for one-off questions, pure analysis with no code changes, or trivial edits that do not justify a dedicated branch, PR, or handoff.
+description: Deliver a Linear-tracked engineering change as one validated slice with a worktree, pull request, bounded CI assessment, and handoff. Use when asked to implement or deliver a Linear issue that warrants this workflow.
 ---
 
 # Linear-Tracked Atomic Delivery
@@ -8,6 +8,8 @@ description: Use this skill when a task involves a Linear ticket, ticket-scope e
 You must deliver work in small, reviewable, reversible slices.
 
 The default execution unit is the **parent Linear ticket**. Create Linear subtasks only when the work must be split into multiple atomic slices.
+
+When the user requests local-only delivery, complete and validate the local slice, then write the handoff without pushing, changing Linear, or opening a PR. Record the local head and the external steps still pending.
 
 ## Core operating model
 
@@ -33,22 +35,21 @@ If a slice cannot reasonably land as one PR, it is not atomic and must be split 
 - **Scope source**: the active Linear item's Gherkin statements, acceptance criteria, explicit ticket text, linked design/spec artifacts, and clarifying user instructions
 - **Requirement coverage map**: a compact mapping from every active-item requirement to its implementation surface, direct test evidence, affected consumers, and E2E evidence when applicable
 - **Affected surface**: the changed package or application plus dependents, consumers, shared contracts, and user flows that can regress even when their files were not edited
-- **CI inspection**: inspection of the current PR head's GitHub Actions checks using `gh-fix-ci`; external providers are reported by URL only
-- **Linear tooling**: whichever Linear tool surface is available in the current session. Prefer the bundled Linear plugin tools first; fall back to a separately configured Linear MCP server only if the plugin tools are unavailable.
+- **CI inspection** means inspecting the current PR head's GitHub Actions checks and recording check names and URLs for external providers.
+- **Linear tooling** means an available, authenticated Linear plugin or MCP connection in the current session.
 
 ---
 
 ## Scope control
 
-Treat the active Linear item's requirements as the boundary for the work.
+Use the active Linear item's requirements and the user's instructions to define the work. Follow the user's authorization for external actions, including ticket changes, PR creation, comments, and pushes. Report any needed action that falls outside that authorization.
 
-Before implementation, extract the scope source in priority order:
+Before implementation, apply the user's clarifications and extract requirements from the most specific sources first:
 
 1. Gherkin scenarios or Given/When/Then statements
 2. Acceptance criteria or checklist items
 3. Explicit prose in the ticket description and comments
 4. Linked specs, designs, or API contracts referenced by the ticket
-5. Clarifying instructions from the user
 
 Before implementation, create a requirement coverage map for the active Linear item. For each requirement, identify:
 
@@ -71,26 +72,9 @@ Rules:
 
 ## Linear tooling priority
 
-Use the first available Linear tool surface in this order:
+Prefer the bundled Linear plugin or app when available. Otherwise, use an authenticated Linear MCP server, such as the one in the [Claude Code setup](https://linear.app/docs/mcp#claude-code). Discover the available actions in the current client. Use the tools that read issues and their children or make the authorized issue or comment changes.
 
-1. Bundled Linear plugin/app tools, usually exposed as `mcp__codex_apps__linear_mcp_server`
-2. Separately configured Linear MCP tools, usually exposed as `mcp__linear__`
-3. No Linear tools available
-
-When the bundled Linear plugin tools are available:
-
-- Prefer `_research` for reading a specific parent issue, finding child issues, decomposing work, or performing multi-step Linear queries
-- Use `_list_issues` for filtered issue lists, including child issues via `parentId`
-- Use `_save_issue` to create subtasks, set state, assign to `me`, attach branch/PR links, or update metadata
-- Use `_save_comment` for handoff or implementation notes on a Linear issue
-
-When only the smaller `mcp__linear__` tool namespace is available:
-
-- Use `save_issue` and `save_comment` for updates
-- Use `get_status_updates` only for project or initiative status updates
-- If direct issue reads or child issue queries are not available, use any available Linear research/search tool first; otherwise ask the user for the missing issue details and record the limitation in the handoff
-
-Do not tell the user to install or configure Linear MCP when the bundled Linear plugin/app tools are available. If neither Linear plugin tools nor Linear MCP tools are available, continue the repo work and record that Linear actions must be handled manually.
+If Linear access is unavailable, continue when the exact issue requirements are already available. Ask for missing requirements only when they block scope decisions. Record pending Linear actions in the handoff.
 
 ---
 
@@ -130,12 +114,11 @@ If Linear tooling is available:
 3. If the ticket is too vague to bound the work, ask the user to clarify before creating subtasks or coding
 4. Decompose only the explicit requirements into atomic, reviewable slices
 5. If the explicit requirements fit in one slice, do not create a child subtask; use the parent ticket as the active Linear item
-6. Create missing subtasks under the parent ticket only when the explicit requirements require multiple slices
+6. If authorized, create missing subtasks under the parent ticket only when the explicit requirements require multiple slices
 7. Write subtask titles as concrete outcomes, not vague activities
 8. Size each subtask so it can be implemented in one worktree and reviewed in one PR
 9. Select exactly one ready Linear item to execute now
-10. Set that selected active Linear item to **In Progress**
-11. Assign that selected active Linear item to the user
+10. If authorized, set that selected active Linear item to **In Progress** and assign it to the user
 
 When multiple slices exist, explicitly identify which parent requirements are delivered now and which remain assigned to future slices.
 
@@ -155,10 +138,9 @@ Each active Linear item must be implemented in its own dedicated worktree and br
 
 Rules:
 
-- Create every new worktree from `dev`
-- Treat `dev` as the required base branch for this skill unless the user explicitly instructs otherwise
-- If `dev` does not exist locally, fetch or create it from `origin/dev`
-- If `dev` is unavailable, stop and surface that blocker instead of substituting `main` or another branch
+- For a new PR, use the base the user specifies, otherwise the repository's documented integration branch, otherwise the target repository's remote default branch. Verify the selected remote and branch before creating the worktree. For a new fork-based PR, use the target repository's base rather than the fork's default.
+- Fetch the selected base from its remote and create the worktree from that tip. If the remote or base cannot be determined, ask for the missing detail. If fetching fails, report the blocker.
+- For an existing PR, use its actual base repository and `baseRefName` for conflict triage. Treat a request to change the PR base as a separate action.
 - Use repo branch naming conventions if they exist
 - Otherwise include the active Linear item identifier and a short slug in the branch name
 - Keep the worktree scoped to that one active Linear item only
@@ -198,73 +180,9 @@ Do not combine unrelated concerns in the same checkpoint.
 
 ---
 
-## 4A) Conflict-resolution and merge triage
+## 4A) Resolve confirmed base-branch conflicts
 
-Merge `origin/dev` into the active branch only when an existing PR has actually become conflicted because `dev` advanced, or when the user explicitly requests the merge. Ordinary divergence from `dev`, a new commit landing on `dev`, or an outdated branch by itself is not a reason to merge.
-
-Do not monitor `dev` for every new commit or repeatedly refresh the branch during implementation or validation. Pin the active branch head for each automated QA run, test run, or Docker build. Never fetch, merge, or change the checked-out source in the middle of one of those runs.
-
-When GitHub reports that the PR is conflicted against its base branch, verify that `origin/dev` advanced beyond the branch and that the conflict applies to the current PR head. Then treat the merge as its own scoped checkpoint: stop any active validation cleanly, merge `origin/dev` once, resolve the conflicts, validate and push the merge result, and restart the affected automated QA, tests, or Docker build from the beginning on the new merged head.
-
-Before editing any conflicted file, establish the real git state first:
-
-- run `git status --short --branch`
-- run `git ls-files -u`
-- check whether `origin/dev` is already contained with `git merge-base --is-ancestor origin/dev HEAD`
-- compare branch divergence with `git rev-list --left-right --count HEAD...origin/dev`
-- if a PR exists, read `gh pr view --json headRefName,headRefOid,baseRefName,mergeable,mergeStateStatus,updatedAt`
-
-Rules:
-
-- Do not merge merely because `origin/dev` advanced or the branch is behind or divergent
-- Do not interrupt or invalidate an in-progress QA run, test run, or Docker build just to refresh from `dev`
-- Treat GitHub `mergeable: CONFLICTING` or `mergeStateStatus: DIRTY` as a signal to verify the conflict against the current PR head and current `origin/dev`, not as permission to merge blindly
-- If the PR is still mergeable, continue on the pinned branch head without merging `dev`
-- Never assume no merge is needed because local files look clean; verify there is no unfinished merge state
-- If `git ls-files -u` is non-empty, finish or abort that merge before starting any new merge
-- Treat merge conflicts, PR comment cleanup, and CI debugging as separate phases. Do them in this order:
-  1. finish the merge
-  2. validate the merged code locally
-  3. commit and push the validated merge result
-  4. only then inspect PR comments and CI
-- Do not start resolving GitHub review threads until the merge result is committed or the merge is aborted
-
-When resolving conflicted files:
-
-- Prefer current `dev` behavior outside the active Linear item's scope
-- Reapply only the active slice's intended behavior on top of `dev`
-- If a conflicted file is outside the active slice and the branch should not own behavior there, take `dev`
-- If a conflicted file is inside the active slice, preserve the slice behavior and update it to fit current `dev` interfaces
-- Do not rewrite unrelated tests just to make a merge easier; only update tests when interfaces, fixtures, or schemas changed and the old test is no longer valid
-
-When validating a merge:
-
-- Use a fresh branch-local server/port when E2E is needed; do not trust stale dev servers on reused ports
-- Sync local schema/state before blaming product code for State API or Prisma-backed test failures
-- When using a branch-local `next dev` server for E2E or State API validation, explicitly run the repo's schema sync command first (for example `pnpm prisma db push --accept-data-loss` when that is the repo convention) so the local runtime DB matches the merged schema
-- Validate the exact surfaces touched by the merge, especially any files that conflicted
-- If Prisma-backed tests or E2E fail, prefer the repo's actual documented scripts plus explicit shell setup (for example `source ~/.nvm/nvm.sh && nvm use <version>`) over stale helper wrappers or assumed script paths
-- Do not assume helper scripts mentioned in old handoffs or other skills exist in the current repo; verify the actual repo commands before using them
-
-When reconciling GitHub state after a merge:
-
-- Compare four states explicitly before acting on failures:
-  - local branch head
-  - remote branch head
-  - `origin/dev`
-  - GitHub PR merge ref / latest required-check run
-- Do not chase stale failures. Inspect the latest run tied to the current pushed head before changing code
-- Use `gh-fix-ci` for failing-check inspection and log collection; do not improvise a separate CI-debugging workflow
-- Resolve outdated review threads after verifying the current pushed code, not before
-- If the remote branch advanced while you were working, merge the remote branch tip into your local branch rather than force-pushing by default
-
-The goal is to minimize time spent on stale signals. Always prove whether the problem is:
-
-- a real merge conflict
-- an unfinished merge state
-- a stale CI run
-- a stale review thread
-- or a real regression introduced by the merge
+During validation, keep the source head pinned. For a confirmed conflict on the current PR or an explicit request to merge its base, follow the [merge and conflict procedure](references/merge-conflicts.md). Use the actual PR base and keep the merge, local validation, and push separate from review feedback and CI triage.
 
 ---
 
@@ -345,9 +263,9 @@ Good commits are:
 
 ---
 
-## 7) Push after every validated atomic commit
+## 7) Push authorized checkpoints
 
-After each successful atomic commit:
+When remote pushes are authorized, after each successful atomic commit:
 
 - push the branch to the remote
 - prefer normal pushes
@@ -359,7 +277,7 @@ This preserves progress and keeps the active Linear item's branch reviewable.
 
 ## 8) Keep Linear aligned with the active Linear item
 
-If Linear tooling is available, keep Linear synchronized with the active Linear item.
+If Linear tooling is available and issue changes are authorized, keep Linear synchronized with the active Linear item.
 
 At minimum:
 
@@ -380,12 +298,13 @@ Do not fabricate status changes that were not actually made.
 
 ## 9) Open one PR for the active Linear item
 
-When every active-item requirement has implementation and local validation evidence:
+When PR creation is authorized and every active-item requirement has implementation and local validation evidence:
 
 - open a pull request from that active Linear item's branch
 - follow repo rules for title, description, labels, linked issues, screenshots, checklists, and draft vs ready state
 - use the repo's PR template if one exists
 - link the PR to the parent Linear ticket and active subtask when subtasks exist
+- use the base selected for the worktree and verify the target repository and base branch when creating the PR
 - prefer one PR per active Linear item unless the repo explicitly requires a different review model
 
 Use a Draft PR before that point only when the user requested an early PR or an explicit blocker prevents completion. Label the missing coverage precisely.
@@ -425,43 +344,17 @@ Record the exact commands actually run.
 
 ---
 
-## 11) Inspect PR CI with `gh-fix-ci`
+## 11) Assess current-head CI within the delivery bound
 
-After opening the PR, and whenever CI must be reinspected, load `gh-fix-ci` for check discovery, log collection, and external-provider boundaries. For this delivery workflow, the authorization and stopping rules in this section take precedence over `gh-fix-ci`'s generic requirement to obtain approval before every implementation.
+Use the [CI assessment procedure](references/ci-assessment.md) for check discovery, log collection, and the CLI fallback where `gh-fix-ci` is unavailable. Match the checks to the pushed PR head. Wait at most one settlement window per pushed head, defaulting to 15 minutes when the user or repo gives no bound. Record pending results at the end of the window.
 
-1. Run `gh auth status` in the worktree. If authentication is unavailable, report the blocker and record it in the handoff.
-2. Resolve the PR and current pushed head with `gh pr view --json number,url,headRefName,headRefOid,baseRefName`.
-3. Confirm that the local and remote branch heads match the PR head before attributing a failure to current code.
-4. Prefer the bundled inspector:
-   - `python3 "<gh-fix-ci-skill-path>/scripts/inspect_pr_checks.py" --repo "." --pr "<number-or-url>" --json`
-   - A non-zero exit is expected while failures remain; preserve and summarize its output.
-   - Use the manual fallback documented in `gh-fix-ci` only when the script is unavailable or cannot retrieve logs.
-5. For each GitHub Actions failure, report the check name, run URL, concise failure snippet, and whether logs were missing or incomplete.
-6. For Buildkite or any other non-GitHub Actions provider, report only the check name and details URL. Do not inspect that provider.
-7. Distinguish passing, pending, skipped, and failing checks. Never describe pending CI as green.
-
-If relevant GitHub Actions checks are pending, perform one bounded settlement window for that pushed head:
-
-- use a user- or repo-defined bound when present; otherwise cap the total wait at 15 minutes
-- poll check status no more frequently than once per 60 seconds and keep the user informed during the wait
-- inspect the same pushed head once more when the window ends or the relevant checks reach a terminal state
-- if checks are still pending, record them as pending and continue to handoff; do not keep monitoring unless the user explicitly asks
-
-If a GitHub Actions check fails:
-
-- classify it as a deterministic regression caused by the current change, an infrastructure or flaky failure, an external-provider failure, or an out-of-scope defect
-- for deterministic regressions wholly inside the active item's already-authorized scope, draft a concise log-grounded plan and implement one CI repair checkpoint without seeking additional approval
-- rerun the direct and affected local validation, commit and push the repair, then inspect the new PR head once; one bounded settlement window is allowed for that new head
-- do not begin a second automatic CI repair checkpoint. Request explicit approval for a second CI-driven repair or any fix that expands ticket scope, changes an unrelated public contract, adds a dependency, modifies CI or test policy, or touches an unrelated area
-- report and defer infrastructure-only, flaky, external-provider-owned, and out-of-scope failures instead of changing product code to satisfy them
-
-The bounded settlement and single repair checkpoint are stopping conditions, not a requirement to drive every PR to green.
+Make at most one automatic repair checkpoint for a deterministic failure caused by the change and wholly inside the authorized scope. Validate and push the repair and assess its new head within the same per-head bound. Report any other failure, pending checks, or second repair needed in the handoff.
 
 ---
 
 ## 12) Create or update the handoff after the bounded CI assessment
 
-After opening the PR and completing the bounded CI assessment, create or update the repo's handoff document. If an automatic or approved CI repair is later pushed, update the handoff again with the new head and result.
+Create or update the repo's handoff document after the bounded CI assessment, or after local validation if the external steps were outside the request or blocked. If an automatic or approved CI repair is later pushed, update the handoff again with the new head and result.
 
 If no handoff file exists and no location is documented, create `HANDOFF.md` at the repo root.
 
@@ -493,7 +386,7 @@ The handoff must let the next agent continue without rereading the full branch h
 
 ## 13) Stop after the PR, bounded CI assessment, and handoff
 
-After the PR is opened, the bounded CI assessment and optional single in-scope repair checkpoint are complete, and the handoff is updated:
+Stop once the authorized delivery steps and handoff are complete. For PR delivery, this means the PR, bounded CI assessment, and any single in-scope repair checkpoint. For local-only delivery, this means validated local work and the handoff. In either case:
 
 - stop work
 - do not begin the next subtask

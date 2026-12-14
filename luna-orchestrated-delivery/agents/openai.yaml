@@ -1,4 +1,4 @@
 interface:
   display_name: "Luna Orchestrated Delivery"
   short_description: "Coordinate bounded Luna implementation workers"
-  default_prompt: "Use $luna-orchestrated-delivery to carry this task through inspection, delegation, review, integration, and verification."
+  default_prompt: "Use $luna-orchestrated-delivery to delegate bounded implementation to Luna workers, then review, integrate, and verify their changes."

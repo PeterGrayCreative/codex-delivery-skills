@@ -1,11 +1,11 @@
 ---
 name: luna-orchestrated-delivery
-description: Coordinate bounded Luna implementation with primary-agent design, review, and verification. Use when asked to orchestrate Luna workers; honor planning-only requests and simplify trivial work.
+description: Coordinate bounded implementation by Luna workers in Codex or Sonnet workers in Claude Code when the user asks for orchestration. Honor planning-only requests and handle trivial work directly.
 ---
 
 # Luna Orchestrated Delivery
 
-Optimize for verified completion, not delegation volume. The primary agent owns design, decomposition, shared contracts, integration, and verification. Luna implements settled decisions.
+The primary agent owns design, decomposition, shared contracts, integration, and verification. Workers implement settled decisions.
 
 ## Decide before delegating
 
@@ -24,7 +24,11 @@ Include only task-relevant evidence and decisions:
 
 Parallelize only independent work with nonconflicting ownership. Pass relevant context explicitly; a small or empty history fork must not omit required evidence.
 
-Select `gpt-5.6-luna` when available. For nontrivial tasks, request the highest reasoning effort the launcher supports and verify the setting when exposed; never invent parameters or claim unconfirmed selection. If delegation or model selection is unavailable, disclose it and provide manual briefs.
+## Select worker settings
+
+- **Codex.** Select `gpt-6-luna` for clearly bounded implementation. Start explicit Luna workers at `high` reasoning effort. Increase effort only for a specific need the worker can address within its brief. GPT-6.2 Sol suits everyday coding and review. GPT-6.3 Astra suits demanding design and cross-service debugging. Consult [Codex subagent guidance](https://learn.chatgpt.com/docs/agent-configuration/subagents) when configuring a launcher or custom agent.
+- **Claude Code.** Select the `sonnet` alias for bounded implementation. Use `opus` for harder design or independent review when available. Start with the launcher's effective default or inherited effort and raise it when verification or edge cases warrant it. Check `/tasks` for the worker's model and any explicit effort. See [Claude Code subagent guidance](https://code.claude.com/docs/en/sub-agents#choose-a-model).
+- Use settings supported by the actual launcher. If the requested model or effort cannot be selected, report that limitation and use an available worker only when the request permits substitution. If delegation itself is unavailable, provide manual briefs when orchestration is the deliverable. If the user authorized direct completion, finish directly and disclose how the work was done.
 
 ## Verify and recover
 
@@ -34,4 +38,4 @@ The primary reviews the actual diff and validation evidence against the brief be
 
 Integrate accepted work and run appropriate focused and integration/end-to-end checks. Never claim an unrun or failed check passed.
 
-Continue through verification unless planning-only was requested. Ask only for blocking requirements or authorization. Keep progress and the final change/verification/risk summary concise.
+Honor planning-only requests by returning the briefs without spawning implementation workers or editing files. Otherwise, continue through verification. Ask only for blocking requirements or authorization. Keep progress and the final change, verification, and risk summary concise.
